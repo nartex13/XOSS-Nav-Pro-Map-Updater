@@ -173,7 +173,7 @@ public class MapPreview {
     static final Color LAND = new Color(0xF2EFE9), SEA = new Color(0xAAD3DF), WATER = new Color(0xAAD3DF),
             PARK = new Color(0xC8E6B0), GRASS = new Color(0xDDEFC9), WATERLINE = new Color(0x6FA8DC);
 
-    static class Style { Color color, casing; float width; boolean area; int order; }
+    static class Style { Color color, casing; float width; float meter; boolean area; int order; }
 
     static Style style(String tag) {
         Style s = new Style();
@@ -181,21 +181,22 @@ public class MapPreview {
         switch (k) {
             case "highway":
                 switch (v.replace("_link", "")) {
-                    case "motorway": set(s, 0xE892A2, 3.2f, 90); break;
-                    case "trunk": set(s, 0xF9B29C, 3.0f, 85); break;
-                    case "primary": set(s, 0xFCD6A4, 2.8f, 80); break;
-                    case "secondary": set(s, 0xF7FABF, 2.4f, 75); break;
-                    case "tertiary": set(s, 0xFFFFFF, 2.0f, 70); break;
-                    case "residential": case "unclassified": case "road": case "living_street": set(s, 0xFFFFFF, 1.4f, 60); break;
-                    case "service": case "services": set(s, 0xFFFFFF, 1.0f, 55); break;
-                    case "track": set(s, 0xA67C52, 1.0f, 50); s.casing = null; break;
-                    case "cycleway": set(s, 0x3D7EFF, 1.0f, 52); s.casing = null; break;
-                    case "construction": set(s, 0xBBBBBB, 1.2f, 50); s.casing = null; break;
-                    default: set(s, 0xE07A5F, 0.8f, 45); s.casing = null; // path, footway, steps, dll
+                    case "motorway": set(s, 0xE892A2, 3.2f, 90); s.meter = 10; break;
+                    case "trunk": set(s, 0xF9B29C, 3.0f, 85); s.meter = 9; break;
+                    case "primary": set(s, 0xFCD6A4, 2.8f, 80); s.meter = 8; break;
+                    case "secondary": set(s, 0xF7FABF, 2.4f, 75); s.meter = 7; break;
+                    case "tertiary": set(s, 0xFFFFFF, 2.0f, 70); s.meter = 6; break;
+                    case "residential": case "unclassified": case "road": case "living_street": set(s, 0xFFFFFF, 1.4f, 60); s.meter = 5; break;
+                    case "service": case "services": set(s, 0xFFFFFF, 1.0f, 55); s.meter = 3.5f; break;
+                    case "track": set(s, 0xA67C52, 1.0f, 50); s.casing = null; s.meter = 3; break;
+                    case "cycleway": set(s, 0x3D7EFF, 1.0f, 52); s.casing = null; s.meter = 2; break;
+                    case "construction": set(s, 0xBBBBBB, 1.2f, 50); s.casing = null; s.meter = 5; break;
+                    default: set(s, 0xE07A5F, 0.8f, 45); s.casing = null; s.meter = 1.5f; // path, footway, steps, dll
                 }
+                if (v.endsWith("_link")) s.meter *= 0.7f;
                 if (s.casing == null && s.width >= 1.4f) s.casing = new Color(0x999999);
                 return s;
-            case "waterway": s.color = WATERLINE; s.width = v.equals("river") || v.equals("canal") ? 2.0f : 1.0f; s.order = 30; return s;
+            case "waterway": s.color = WATERLINE; s.width = v.equals("river") || v.equals("canal") ? 2.0f : 1.0f; s.meter = v.equals("river") ? 15 : v.equals("canal") ? 6 : 2; s.order = 30; return s;
             case "natural":
                 if (v.equals("water")) { s.color = WATER; s.area = true; s.order = 20; return s; }
                 if (v.equals("coastline")) { s.color = WATERLINE; s.width = 1.2f; s.order = 31; return s; }
@@ -246,6 +247,7 @@ public class MapPreview {
             }
         items.sort(Comparator.comparingInt(o -> ((Style) o[0]).order * 100 + ((Way) o[1]).layer));
         float lw = (float) Math.max(0.5, Math.pow(2, zoom - 14) * 2.2);
+        double mPerPx = 156543.034 * Math.cos(Math.toRadians(cLat)) / Math.pow(2, zoom);
         // area dulu
         for (Object[] it : items) {
             Style s = (Style) it[0]; if (!s.area) continue;
@@ -258,8 +260,10 @@ public class MapPreview {
                 Style s = (Style) it[0]; if (s.area) continue;
                 if (pass == 0 && s.casing == null) continue;
                 Path2D path = toPath((Way) it[1], scale, ox, oy, false);
-                float width = s.width * lw * (pass == 0 ? 1f : 0.72f) + (pass == 0 ? 0.8f : 0f);
-                if (s.casing == null) width = s.width * lw * 0.8f;
+                // tebal isi = lebar jalan sebenarnya (meter) / meter-per-piksel, minimal s.width supaya tetap terlihat
+                float isi = s.meter > 0 ? (float) Math.max(s.width * 0.75f, s.meter / mPerPx) : s.width * lw * 0.72f;
+                float width = pass == 0 ? isi + 1.6f : isi;
+                if (s.casing == null) width = isi;
                 g.setColor(pass == 0 ? s.casing : s.color);
                 g.setStroke(new BasicStroke(Math.max(0.6f, width), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.draw(path);
